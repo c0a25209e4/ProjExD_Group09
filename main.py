@@ -199,9 +199,9 @@ class Game:
         # 画像を画面の下に埋め込むようにする。
         image_offset = 0 # 画像が持ち上がる高さ
         sink_height = 5 # 画面の下に埋め込む深さ
-        step_ms = 100 # 歩く間隔 (数字が大きいほどsinがゆっくり変化するので、主人公がゆっくり歩く)
+        step = 80 # 歩く間隔 (数字が大きいほどsinがゆっくり変化するので、主人公がゆっくり歩く)
         if self.walking:
-            image_offset = abs(math.sin(self.distance / step_ms * math.pi)) * sink_height
+            image_offset = abs(math.sin(self.distance / step * math.pi)) * sink_height
         x, y = PLAYER_BOTTOM
         screen.blit(self.player, self.player.get_rect(midbottom=(x, y + sink_height - round(image_offset))))
 
