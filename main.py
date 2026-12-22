@@ -95,6 +95,63 @@ def load_image(filename, height):
     return pg.transform.smoothscale(image, (width, height))  # なめらかに拡大・縮小する
 
 
+class Sound:
+    """BGMと足音を管理するクラス。"""
+
+    BGM = (  # SCENESと同じ順番
+        "壊れた時計.mp3",  # 学校前
+        "壊れた時計.mp3",  # 商店街
+        "疑惑の霧.mp3",    # アパート
+        "疑惑の霧.mp3",    # 自宅前
+    )
+    FOOTSTEP = "アスファルトの上を歩く1.mp3"
+
+    def __init__(self):
+        """足音を読み込み、再生状態を初期化する。"""
+        self.footstep = pg.mixer.Sound(os.path.join(ASSETS, self.FOOTSTEP))
+        self.bgm = None  # 再生中のBGMファイル名
+        self.stepping = False  # 足音が鳴っているか
+
+    def update(self, state, scene, left_pressed):
+        """ゲームの状態に合わせてBGMと足音を切り替える。
+
+        Args:
+            state: 現在の画面状態（State）。
+            scene: 現在の場面番号。
+            left_pressed: 左キーが押されているかどうか。
+        """
+        walking = state == State.WALK
+        self.update_bgm(self.BGM[scene] if walking else None)
+        self.update_footstep(walking and left_pressed)
+
+    def update_bgm(self, file):
+        """曲が変わるときだけ切り替えてループ再生する。Noneなら停止する。"""
+        if file == self.bgm:
+            return
+        if file is None:
+            pg.mixer.music.stop()
+        else:
+            pg.mixer.music.load(os.path.join(ASSETS, file))
+            pg.mixer.music.play(-1)  # 無限ループ
+        self.bgm = file
+
+    def update_footstep(self, stepping):
+        """歩き始めで足音を再生し、止まったら停止する。
+        
+        Args:
+            stepping 音を鳴らすべきか
+        """
+        # self.stepping 音が鳴っていたか
+        # 歩く音が16秒の音楽なので足音が重ならない鳴らないようにする。
+        if stepping == self.stepping:
+            return
+        if stepping:
+            self.footstep.play(-1)
+        else:
+            self.footstep.stop()
+        self.stepping = stepping
+
+
 class Game:
     """ゲーム全体の進行と表示を管理するクラス。
 
@@ -112,6 +169,7 @@ class Game:
         self.scene = 0  # 最初の背景から開始する
         self.distance = 0.0  # スタート地点からの移動距離
         self.change_state(State.TITLE)  # 最初はタイトル画面を表示する
+        self.sound = Sound()  # BGMと足音の管理
 
     def change_state(self, state):
         """ゲームの画面状態を変更し、ウィンドウのタイトルを更新する。
@@ -214,6 +272,7 @@ def main():
                     return
                 game.key_down(event.key)  # その他のキー入力をGameクラスに渡す
         game.update(seconds, pg.key.get_pressed()[pg.K_LEFT])  # 左キーの押下状態で移動を更新する
+        game.sound.update(game.state, game.scene, pg.key.get_pressed()[pg.K_LEFT])
         game.draw(screen)  # 現在の状態を描画する
         pg.display.flip()  # 描画した内容を画面に反映する
 
