@@ -18,6 +18,7 @@ SCENES = [  # 場面名と画像ファイル名を、通る順番に並べる
     ("アパート", "03.png"),
     ("自宅前", "04.png"),
 ]
+STEP = 80  # 1歩で進む距離（px）
 
 
 class Route:
@@ -105,24 +106,22 @@ class Sound:
         "疑惑の霧.mp3",    # 自宅前
     )
     FOOTSTEP = "アスファルトの上を歩く1.mp3"
+    STEP_START = 0.0    # 音声内で1歩目が始まる位置（秒）
+    STEP_LENGTH = 0.4   # 1歩分の長さ（秒）
 
     def __init__(self):
-        """足音を読み込み、再生状態を初期化する。"""
-        self.footstep = pg.mixer.Sound(os.path.join(ASSETS, self.FOOTSTEP))
-        self.bgm = None  # 再生中のBGMファイル名
-        self.stepping = False  # 足音が鳴っているか
+        """足音から1歩分を切り出し、再生状態を初期化する。"""
+        full = pg.mixer.Sound(os.path.join(ASSETS, self.FOOTSTEP))
+        rate, size, channels = pg.mixer.get_init()
+        frame = abs(size) // 8 * channels  # 1サンプル分のバイト数
+        start = int(rate * self.STEP_START) * frame
+        end = start + int(rate * self.STEP_LENGTH) * frame
+        self.footstep = pg.mixer.Sound(buffer=full.get_raw()[start:end])
+        self.bgm = None # 再生中のBGMファイル名
 
-    def update(self, state, scene, left_pressed):
-        """ゲームの状態に合わせてBGMと足音を切り替える。
-
-        Args:
-            state: 現在の画面状態（State）。
-            scene: 現在の場面番号。
-            left_pressed: 左キーが押されているかどうか。
-        """
-        walking = state == State.WALK
-        self.update_bgm(self.BGM[scene] if walking else None)
-        self.update_footstep(walking and left_pressed)
+    def update(self, state, scene):
+        """ゲームの状態に合わせてBGMを切り替える。"""
+        self.update_bgm(self.BGM[scene] if state == State.WALK else None)
 
     def update_bgm(self, file):
         """曲が変わるときだけ切り替えてループ再生する。Noneなら停止する。"""
@@ -135,21 +134,10 @@ class Sound:
             pg.mixer.music.play(-1)  # 無限ループ
         self.bgm = file
 
-    def update_footstep(self, stepping):
-        """歩き始めで足音を再生し、止まったら停止する。
-        
-        Args:
-            stepping 音を鳴らすべきか
-        """
-        # self.stepping 音が鳴っていたか
-        # 歩く音が16秒の音楽なので足音が重ならない鳴らないようにする。
-        if stepping == self.stepping:
-            return
-        if stepping:
-            self.footstep.play(-1)
-        else:
-            self.footstep.stop()
-        self.stepping = stepping
+    def play_footstep(self):
+        """足音を1歩分鳴らす。"""
+        self.footstep.play()
+
 
 
 class Game:
@@ -222,7 +210,10 @@ class Game:
             self.change_state(State.WALK)  # プレイ画面を更新する
             return
 
+        previous = self.distance
         self.distance = min(self.route.limit, self.distance + SPEED * seconds)  # 速度×時間で移動し、終点を超えないようにする
+        if self.distance // STEP != previous // STEP:  # 次の1歩に入った＝着地
+            self.sound.play_footstep()
         scene = self.route.scene_at(self.distance)  # 主人公の背後にある背景の番号を取得する
         if scene != self.scene:  # 別の背景に移動した場合
             self.scene = scene
@@ -255,11 +246,10 @@ class Game:
 
         # 主人公を上下に動かす
         # 画像を画面の下に埋め込むようにする。
-        image_offset = 0 # 画像が持ち上がる高さ
         sink_height = 5 # 画面の下に埋め込む深さ
-        step = 80 # 歩く間隔 (数字が大きいほどsinがゆっくり変化するので、主人公がゆっくり歩く)
+        image_offset = 0  # 画像が持ち上がる高さ（停止中は0）
         if self.walking:
-            image_offset = abs(math.sin(self.distance / step * math.pi)) * sink_height
+            image_offset = abs(math.sin(self.distance / STEP * math.pi)) * sink_height
         x, y = PLAYER_BOTTOM
         screen.blit(self.player, self.player.get_rect(midbottom=(x, y + sink_height - round(image_offset))))
 
@@ -284,7 +274,7 @@ def main():
                     return
                 game.key_down(event.key)  # その他のキー入力をGameクラスに渡す
         game.update(seconds, pg.key.get_pressed()[pg.K_LEFT])  # 左キーの押下状態で移動を更新する
-        game.sound.update(game.state, game.scene, pg.key.get_pressed()[pg.K_LEFT])
+        game.sound.update(game.state, game.scene)
         game.draw(screen)  # 現在の状態を描画する
         pg.display.flip()  # 描画した内容を画面に反映する
 
