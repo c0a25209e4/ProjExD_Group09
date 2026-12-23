@@ -169,6 +169,7 @@ class Game:
         self.scene = 0  # 最初の背景から開始する
         self.distance = 0.0  # スタート地点からの移動距離
         self.change_state(State.TITLE)  # 最初はタイトル画面を表示する
+        self.walking = False # メソッド間で歩いてるか共有する。
         self.sound = Sound()  # BGMと足音の管理
 
     def change_state(self, state):
@@ -206,7 +207,9 @@ class Game:
             seconds: 前のフレームからの経過時間（秒）。
             left_pressed: 左キーが押されているかどうか（True/False）。
         """
-        if self.state != State.WALK or not left_pressed or seconds <= 0:
+        self.walking = self.state == State.WALK and left_pressed and seconds > 0
+
+        if not self.walking:
             return  # プレイ中に左キーを押している場合だけ進む
 
         if self.distance >= self.route.limit:  # 道の終点に到達した場合
@@ -248,8 +251,17 @@ class Game:
         text = font.render(f"Position: {current_position:.1f}px", True, (255, 0, 0))
         screen.blit(text, (10, 10))
 
-        screen.blit(self.player, self.player.get_rect(midbottom=PLAYER_BOTTOM))
-        screen.blit(self.player, self.player.get_rect(midbottom=PLAYER_BOTTOM))  # 主人公の足元を固定位置に合わせる
+        # screen.blit(self.player, self.player.get_rect(midbottom=PLAYER_BOTTOM))
+
+        # 主人公を上下に動かす
+        # 画像を画面の下に埋め込むようにする。
+        image_offset = 0 # 画像が持ち上がる高さ
+        sink_height = 5 # 画面の下に埋め込む深さ
+        step = 80 # 歩く間隔 (数字が大きいほどsinがゆっくり変化するので、主人公がゆっくり歩く)
+        if self.walking:
+            image_offset = abs(math.sin(self.distance / step * math.pi)) * sink_height
+        x, y = PLAYER_BOTTOM
+        screen.blit(self.player, self.player.get_rect(midbottom=(x, y + sink_height - round(image_offset))))
 
 
 def main():
